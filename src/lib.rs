@@ -483,6 +483,34 @@ mod tests {
     }
 
     #[pg_test]
+    fn probe_jsonschema_type_has_no_binary_io() {
+        let row = Spi::get_one::<String>(
+            "select format('typsend=%s typreceive=%s', typsend, typreceive) from pg_type where typname = 'jsonschema'",
+        )
+        .unwrap()
+        .unwrap();
+        pgrx::notice!("PROBE {row}");
+        assert_eq!(row, "typsend=- typreceive=-");
+    }
+
+    #[pg_test]
+    #[should_panic(expected = "no binary output function available for type jsonschema")]
+    fn probe_jsonschema_binary_copy_fails() {
+        Spi::run(
+            r#"copy (select '{"type":"object"}'::jsonschema) to '/tmp/pg_jsonschema_probe.bin' (format binary)"#,
+        )
+        .unwrap();
+    }
+
+    #[pg_test]
+    fn probe_jsonb_binary_copy_works() {
+        Spi::run(
+            r#"copy (select '{"type":"object"}'::jsonb) to '/tmp/pg_jsonschema_probe_jsonb.bin' (format binary)"#,
+        )
+        .unwrap();
+    }
+
+    #[pg_test]
     #[should_panic(expected = "invalid JSON: expected ident at line 1 column 2")]
     fn test_invalid_json_cast_to_jsonschema() {
         Spi::run("SELECT 'not valid json'::jsonschema").unwrap();
